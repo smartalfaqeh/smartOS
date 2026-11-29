@@ -10,6 +10,7 @@ lb config noauto \
   --apt-recommends false \
   --firmware-chroot true \
   --memtest none \
+  --chroot-squashfs-compression-type zstd \
   --iso-application "FaqehOS" \
   --iso-volume "FaqehOS" \
   --iso-publisher "FaqehOS" \

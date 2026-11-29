@@ -11,13 +11,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
       - name: Kosongkan ruang cakera
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
           sudo docker image prune --all --force
           df -h /
 
@@ -29,6 +29,7 @@ jobs:
           ls -lh faqehos*.iso
           sha256sum faqehos.iso > faqehos.iso.sha256
           split -b 1900M -d faqehos.iso faqehos.iso.part-
+          rm -f faqehos.iso   # jimat ruang cakera pelari
           ls -lh faqehos.iso.part-*
 
       - name: Simpan log bina

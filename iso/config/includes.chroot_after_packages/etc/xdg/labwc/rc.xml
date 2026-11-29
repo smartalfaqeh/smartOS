@@ -9,16 +9,23 @@
   <keyboard>
     <default />
     <keybind key="W-space"><action name="Execute" command="/opt/faqehos/bin/faqehos-start"/></keybind>
-    <keybind key="W-e"><action name="Execute" command="/opt/faqehos/shell/faqehos-window.py --view files"/></keybind>
+    <keybind key="W-e"><action name="Execute" command="/opt/faqehos/bin/faqehos-ui --view files --appid faqehos-files"/></keybind>
     <keybind key="W-d"><action name="ToggleShowDesktop"/></keybind>
     <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
     <keybind key="C-A-t"><action name="Execute" command="foot"/></keybind>
+    <keybind key="C-S-Escape"><action name="Execute" command="/opt/faqehos/bin/faqehos-ui --view taskmgr --appid faqehos-taskmgr"/></keybind>
+    <keybind key="W-i"><action name="Execute" command="/opt/faqehos/bin/faqehos-ui --view settings --appid faqehos-settings"/></keybind>
+    <keybind key="W-a"><action name="Execute" command="/opt/faqehos/bin/faqehos-popup quick"/></keybind>
+    <keybind key="Print"><action name="Execute" command="/opt/faqehos/bin/faqehos-screenshot"/></keybind>
+    <keybind key="S-Print"><action name="Execute" command="/opt/faqehos/bin/faqehos-screenshot region"/></keybind>
   </keyboard>
   <windowRules>
     <windowRule identifier="faqehos-desktop" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
       <action name="ToggleAlwaysOnBottom"/>
     </windowRule>
-    <windowRule identifier="faqehos-start" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes"/>
-    <windowRule identifier="faqehos-power" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes"/>
+    <windowRule identifier="faqehos-start" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes"><action name="ToggleAlwaysOnTop"/></windowRule>
+    <windowRule identifier="faqehos-power" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes"><action name="ToggleAlwaysOnTop"/></windowRule>
+    <windowRule identifier="faqehos-ctx" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes"><action name="ToggleAlwaysOnTop"/></windowRule>
+    <windowRule identifier="faqehos-quick" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes"><action name="ToggleAlwaysOnTop"/></windowRule>
   </windowRules>
 </labwc_config>

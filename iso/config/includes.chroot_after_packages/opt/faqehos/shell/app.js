@@ -305,7 +305,7 @@ VIEWS.start = async function () {
 
 VIEWS.power = function () {
   const root = $("#root"); root.className = "powerwin";
-  const act = a => () => { api("/power", {action: a}).catch(fail); closeWin(); };
+  const act = a => () => { root.replaceChildren(h("div", {class: "card pcard"}, h("p", {style: "text-align:center;margin:0"}, a === "logout" ? "Log keluar…" : a === "reboot" ? "Memulakan semula…" : "Mematikan…"))); api("/power", {action: a}).catch(fail); setTimeout(closeWin, 6000); };
   root.append(h("div", {class: "card pcard"}, h("h3", {style: "margin:0 0 6px"}, "Kuasa"),
     h("button", {onclick: act("logout")}, "Log keluar"), h("button", {onclick: act("reboot")}, "Mulakan semula"),
     h("button", {class: "pri", onclick: act("poweroff")}, "Matikan"), h("button", {class: "ghost", onclick: closeWin}, "Batal")));
@@ -316,13 +316,37 @@ VIEWS.power = function () {
 VIEWS.ctxmenu = function () {
   const root = $("#root"); root.className = "ctxwin";
   const go = (key, page) => () => { api("/open", {key, page}).catch(fail); closeWin(); };
-  const items = [["📈", "Pengurus Tugas", go("sys:taskmgr")], ["🎨", "Tetapan bar tugas", go("sys:settings", "personal")], ["⚙️", "Tetapan", go("sys:settings")],
+  const items = [["📈", "Pengurus Tugas", go("sys:taskmgr")], ["🎨", "Sesuaikan bar tugas", go("sys:settings", "personal")], ["⚙️", "Tetapan", go("sys:settings")],
     ["📁", "Fail", go("sys:files")], ["⌨️", "Terminal", go("sys:terminal")], ["⏻", "Kuasa", () => { location.search = "?view=power&t=" + TOKEN; }]];
   const m = h("div", {class: "menu fixed"}, items.map(([i, l, fn]) => h("button", {onclick: fn}, h("span", {class: "mi"}, i), l)));
   root.append(m);
   let t; m.addEventListener("pointerleave", () => { t = setTimeout(closeWin, 1500); }); m.addEventListener("pointerenter", () => clearTimeout(t));
   setTimeout(closeWin, 20000);
   addEventListener("keydown", e => { if (e.key === "Escape") closeWin(); });
+};
+
+/* ======================= TETAPAN PANTAS (gaya Android/Windows) ======================= */
+VIEWS.quick = async function () {
+  const root = $("#root"); root.className = "quickwin";
+  const grid = h("div", {class: "qgrid"}), sliders = h("div"), bat = h("div", {class: "dim", style: "font-size:13px"});
+  let st = {};
+  const tile = (icon, label, key, on, avail = true) => h("button", {class: "qt" + (on ? " on" : "") + (avail ? "" : " off"), disabled: !avail, onclick: async () => {
+    try { if (key === "hotspot") { openSettings("network"); closeWin(); return; } st = await api("/quick/set", {key, value: !on}); } catch (e) { fail(e); } draw(); }}, h("i", null, icon), h("span", null, label));
+  const slider = (icon, label, key, val, extra) => { const v = h("b", null, val + "%"); const r = h("input", {type: "range", min: key === "brightness" ? 5 : 0, max: 100, value: val, oninput: () => { v.textContent = r.value + "%"; }, onchange: () => api("/quick/set", {key, value: +r.value}).catch(fail)});
+    return h("div", {class: "qs"}, h("div", {class: "row"}, h("span", null, icon + " " + label), h("span", {class: "grow"}), extra || null, v), r); };
+  function draw() {
+    grid.replaceChildren(tile("📶", "Wi-Fi", "wifi", st.wifi, st.wifi !== null), tile("🔵", "Bluetooth", "bluetooth", st.bluetooth, st.bluetooth !== null && st.bluetooth !== undefined),
+      tile("📡", "Data SIM", "wwan", st.wwan, st.wwan !== null), tile("🔥", "Hotspot", "hotspot", st.hotspot, st.hotspot !== null));
+    sliders.replaceChildren(st.volume != null ? slider("🔊", "Bunyi", "volume", st.volume, h("button", {class: "ghost", onclick: async () => { st = await api("/quick/set", {key: "muted", value: !st.muted}).catch(fail) || st; draw(); }}, st.muted ? "senyap" : "")) : null,
+      st.brightness != null ? slider("☀️", "Kecerahan", "brightness", st.brightness) : null);
+    bat.textContent = st.battery ? "🔋 " + st.battery.capacity + "% (" + st.battery.status + ")" : "";
+  }
+  root.append(h("div", {class: "quick"}, h("h3", {style: "margin:0 0 10px"}, "Tetapan pantas"), grid, sliders, bat,
+    h("div", {class: "row", style: "margin-top:12px"}, h("button", {onclick: () => { openSettings("network"); closeWin(); }}, "Rangkaian"), h("button", {onclick: () => { openSettings("devices"); closeWin(); }}, "Bluetooth & Printer"),
+      h("button", {onclick: () => { openSettings(); closeWin(); }}, "Semua tetapan"))));
+  try { st = await api("/quick"); } catch (e) { fail(e); } draw();
+  let leave; const q = $(".quick"); q.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") leave = setTimeout(closeWin, 2500); }); q.addEventListener("pointerenter", () => clearTimeout(leave));
+  addEventListener("keydown", e => { if (e.key === "Escape") closeWin(); }); setTimeout(closeWin, 90000);
 };
 
 /* ======================= PENGURUS TUGAS ======================= */
@@ -358,12 +382,16 @@ VIEWS.hello = async function () {
 VIEWS.store = async function () {
   const root = $("#root"); root.className = "win";
   const q = h("input", {placeholder: "Cari dalam Faqeh Store…", style: "max-width:320px"});
-  const cats = h("div", {class: "row", style: "margin-bottom:14px"}), grid = h("div", {class: "store-grid"}), note = h("p", {class: "dim"});
+  const cats = h("div", {class: "row", style: "margin-bottom:14px"}), grid = h("div", {class: "store-grid"}), note = h("p", {class: "dim"}), builtin = h("div");
   let data = {apps: [], flatpak: true}, cat = "Semua", timer = null;
   function render() {
     const f = data.apps.filter(a => (cat === "Semua" || a.cat === cat) && (!q.value || (a.name + a.desc).toLowerCase().includes(q.value.toLowerCase())));
-    cats.replaceChildren(...["Semua", ...new Set(data.apps.map(a => a.cat))].map(c => h("button", {class: c === cat ? "pri" : "", onclick: () => { cat = c; render(); }}, c)));
+    cats.replaceChildren(...["Semua", ...new Set([...(data.builtin || []), ...data.apps].map(a => a.cat))].map(c => h("button", {class: c === cat ? "pri" : "", onclick: () => { cat = c; render(); }}, c)));
     note.textContent = data.flatpak ? "Aplikasi dipasang daripada Flathub dan berjalan dalam sandbox. Pemasangan memerlukan internet dan ruang cakera (sekurang-kurangnya 1.8 GB). Dalam sesi live tanpa persistence, aplikasi disimpan dalam RAM." : "Flatpak tidak dipasang pada sistem ini, jadi pemasangan tidak tersedia.";
+    const bi = (data.builtin || []).filter(a => (cat === "Semua" || a.cat === cat) && (!q.value || (a.name + a.desc).toLowerCase().includes(q.value.toLowerCase())));
+    builtin.replaceChildren(...(bi.length ? [h("h4", {style: "margin:4px 0 10px"}, "Terbina dalam (ArtCraft, percuma)"), h("div", {class: "store-grid", style: "margin-bottom:18px"}, bi.map(a => h("div", {class: "card"}, h("i", null, a.icon), h("div", null,
+      h("h4", null, a.name, a.version ? " " + a.version : ""), h("p", null, a.desc), h("div", {class: "row"}, h("span", {class: "chip"}, a.cat), h("span", {class: "chip ok"}, a.installed ? "terbina dalam" : "tidak disertakan"), h("span", {class: "chip"}, a.license),
+        a.installed ? h("button", {class: "pri", onclick: () => openKey(a.key)}, "Buka") : null, h("button", {onclick: async () => { try { const l = await api("/store/license?id=" + a.id); modal("Lesen " + a.name, h("div", null, h("p", {class: "dim"}, l.license), h("pre", {class: "rep"}, l.text)), [["Tutup", true, "pri"]]); } catch (e) { fail(e); } }}, "Lesen")))))), h("h4", {style: "margin:4px 0 10px"}, "Aplikasi lain (Flathub)")] : []));
     grid.replaceChildren(...f.map(a => {
       const busy = a.state === "installing";
       return h("div", {class: "card"}, h("i", null, a.icon), h("div", null, h("h4", null, a.name), h("p", null, a.desc),
@@ -377,7 +405,7 @@ VIEWS.store = async function () {
   }
   async function refresh() { try { data = await api("/store/catalog"); } catch (e) { fail(e); } render(); }
   q.addEventListener("input", render);
-  root.append(h("header", null, h("h2", null, "🛍️ Faqeh Store"), q), h("main", null, cats, note, grid));
+  root.append(h("header", null, h("h2", null, "🛍️ Faqeh Store"), q), h("main", null, cats, note, builtin, grid));
   refresh();
 };
 
@@ -428,6 +456,9 @@ function makeDialog(onInstalled) {
       ...(a.manifest.libs || []).map(l => h("span", {class: "chip"}, l)), scanChip(scan));
     if (imported) status.textContent = "App import: semak kebenaran dengan teliti";
     await mount(prev, {id: "draft-" + draft, granted: a.manifest.permissions.filter(p => p === "storage"), libs: a.manifest.libs}, a.html);
+    const g = h("span", {class: "chip"}, "Semakan AI tempatan…"); chips.append(g);
+    api("/guard/app", {draft_id: draft}).then(r => { g.textContent = r.ai_used ? "Semakan AI: " + (r.verdict || r.level) : "Semakan: " + r.level; g.className = "chip " + (r.level === "tinggi" ? "bad" : r.level === "sederhana" ? "warn" : "ok"); g.title = [...(r.heuristics || []), ...(r.reasons || [])].join("; ");
+      if (r.level === "tinggi") scan = {level: "tinggi", findings: [...(r.heuristics || []), ...(r.reasons || [])]}; }).catch(() => g.remove());
   }
   async function build(p, d) {
     status.textContent = "Membina…"; goB.disabled = revB.disabled = true;

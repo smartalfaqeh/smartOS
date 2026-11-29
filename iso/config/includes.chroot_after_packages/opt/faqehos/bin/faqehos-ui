@@ -1,0 +1,12 @@
+#!/bin/sh
+# Pelancar antara muka: mencatat setiap klik ke ~/ui.log dan, jika popup layer-shell gagal, mencuba semula sebagai tetingkap biasa.
+LOG="$HOME/ui.log"; W=/opt/faqehos/shell/faqehos-window.py
+[ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 300000 ] && tail -n 200 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+echo "$(date -Is) ui: $*" >> "$LOG"
+t0=$(date +%s)
+"$W" "$@" 2>>"$LOG"; rc=$?
+case "$rc" in 0|130|137|143) exit 0 ;; esac   # keluar biasa atau ditutup oleh isyarat (butang bertukar buka/tutup): jangan buka semula
+if [ "$rc" -ne 0 ] && [ $(( $(date +%s) - t0 )) -lt 6 ] && [ -z "$FAQEHOS_NO_LAYER" ]; then
+  echo "$(date -Is) ui: rc=$rc, layer-shell mungkin gagal; mencuba tetingkap biasa" >> "$LOG"
+  FAQEHOS_NO_LAYER=1 "$W" "$@" 2>>"$LOG"
+fi

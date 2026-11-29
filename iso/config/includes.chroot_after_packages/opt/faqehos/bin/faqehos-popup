@@ -1,0 +1,5 @@
+#!/bin/sh
+# Buka/tutup popup bernama (power, quick). Contoh: faqehos-popup power
+V="${1:?paparan}"
+if pgrep -f "faqehos-window.py --view $V" >/dev/null; then pkill -f "faqehos-window.py --view $V"; exit 0; fi
+exec /opt/faqehos/bin/faqehos-ui --view "$V" --appid "faqehos-$V"

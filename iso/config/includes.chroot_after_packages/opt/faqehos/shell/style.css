@@ -147,3 +147,10 @@ pre.rep{white-space:pre-wrap;background:rgba(0,0,0,.3);border-radius:10px;paddin
   button{padding:10px 16px}.sc{padding:14px 6px}.menu button{padding:12px 14px}.arow{padding:10px 12px}.snav button{padding:14px 12px}
   .tgl{width:54px;height:30px}.tgl i{width:24px;height:24px}.tgl.on i{transform:translateX(24px)}
 }
+/* ---------- tetapan pantas ---------- */
+.quickwin{height:100%;background:rgba(8,32,38,1);border:1px solid var(--line);border-radius:18px;overflow:auto}
+.quick{padding:16px}
+.qgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.qt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px;border-radius:16px;text-align:left}
+.qt i{font-style:normal;font-size:22px}.qt.on{background:linear-gradient(135deg,var(--acc2),var(--acc));color:#02262b;border:0;font-weight:600}.qt.off{opacity:.35}
+.qs{margin:10px 0}.qs input[type=range]{width:100%;padding:0;accent-color:var(--acc)}

@@ -3,7 +3,7 @@ set -e
 
 # ---- pengguna lalai (tanpa kata laluan) dan root dikunci
 G=""
-for g in audio video render input lpadmin netdev plugdev sudo adm systemd-journal; do getent group "$g" >/dev/null && G="$G,$g"; done
+for g in audio video render input lpadmin netdev plugdev sudo adm systemd-journal bluetooth; do getent group "$g" >/dev/null && G="$G,$g"; done
 id faqeh >/dev/null 2>&1 || useradd -m -s /bin/bash -G "${G#,}" faqeh
 passwd -d faqeh || true
 passwd -l root || true
@@ -52,6 +52,11 @@ chmod +x /etc/xdg/labwc/autostart /opt/faqehos/bin/* /opt/faqehos/shell/*.py /op
 apt-get update -qq || true
 apt-get install -y --no-install-recommends gir1.2-gtklayershell-0.1 || echo "AMARAN: gir1.2-gtklayershell-0.1 tiada; desktop menggunakan tetingkap biasa"
 apt-get install -y --no-install-recommends mesa-va-drivers intel-media-va-driver vainfo || true
+# pakej sokongan (satu demi satu supaya satu nama salah tidak menggagalkan build): pustaka untuk aplikasi Craft dan llama.cpp, SIM, masa, tangkapan skrin
+for pk in libgomp1 libssl3t64 libvulkan1 libxkbcommon0 libwayland-client0 libwayland-cursor0 libwayland-egl1 libegl1 libgl1 libasound2t64 libfontconfig1 libxcb1 libx11-6 libxcursor1 libxi6 libxrandr2 libdbus-1-3 \
+          grim slurp wl-clipboard brightnessctl modemmanager usb-modeswitch mobile-broadband-provider-info systemd-timesyncd rfkill pipewire-bin; do
+  apt-get install -y --no-install-recommends "$pk" || echo "AMARAN: pakej $pk tidak dapat dipasang"
+done
 # pemasang (eksperimen): Calamares dengan jenama FaqehOS; pilihan bahasa disediakan pada halaman Welcome
 if apt-get install -y --no-install-recommends calamares calamares-settings-debian os-prober; then
   if [ -d /etc/calamares ]; then
@@ -64,10 +69,26 @@ else
 fi
 
 # ---- perkhidmatan
-systemctl enable NetworkManager cups avahi-daemon bluetooth nftables zramswap earlyoom power-profiles-daemon thermald irqbalance \
+systemctl enable NetworkManager ModemManager systemd-timesyncd cups avahi-daemon bluetooth nftables zramswap earlyoom power-profiles-daemon thermald irqbalance \
   faqehos-update.timer faqehos-ai-tools.timer faqehos-firstboot.service || true
 systemctl disable clamav-freshclam clamav-daemon 2>/dev/null || true   # kemas kini ClamAV dikendalikan oleh faqehos-update (jimat RAM)
 systemctl mask cups-browsed 2>/dev/null || true
+
+# ---- aplikasi Craft terbina dalam (dimuat turun semasa build oleh tools/fetch-assets.py): ikon, mime dan fail desktop
+for d in /opt/faqehos/apps/*/; do
+  [ -d "$d" ] || continue
+  n=$(basename "$d")
+  [ -d "${d}share/icons" ] && cp -a "${d}share/icons/." /usr/share/icons/ 2>/dev/null || true
+  [ -d "${d}share/mime" ] && mkdir -p /usr/share/mime && cp -a "${d}share/mime/." /usr/share/mime/ 2>/dev/null || true
+  for f in "${d}share/applications/"*.desktop; do
+    [ -f "$f" ] || continue
+    sed -e "s|^Exec=\([A-Za-z0-9_-]*\)|Exec=/opt/faqehos/apps/$n/bin/\1|" -e "s|^TryExec=.*|TryExec=/opt/faqehos/apps/$n/bin/$n|" "$f" > "/usr/share/applications/$(basename "$f")"
+  done
+done
+chmod -R a+rX /opt/faqehos/apps /opt/faqehos/ai 2>/dev/null || true
+chmod +x /opt/faqehos/ai/llama/llama-server 2>/dev/null || true
+update-mime-database /usr/share/mime 2>/dev/null || true
+update-desktop-database /usr/share/applications 2>/dev/null || true
 
 # ---- Flathub (Faqeh Store) dan fail .exe dibuka dengan Wine
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true

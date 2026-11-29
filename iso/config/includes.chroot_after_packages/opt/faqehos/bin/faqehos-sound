@@ -1,0 +1,9 @@
+#!/bin/sh
+# Main bunyi sistem: startup | shutdown | shot. Menghormati tetapan "Bunyi sistem" (prefs.json: sounds=false mematikannya).
+F="/opt/faqehos/sounds/$1.ogg"; [ -f "$F" ] || exit 0
+P="$HOME/.config/faqehos/prefs.json"
+[ -f "$P" ] && grep -Eq '"sounds": *false' "$P" && exit 0
+if command -v pw-play >/dev/null 2>&1; then exec pw-play --volume=0.8 "$F"; fi
+if command -v mpv >/dev/null 2>&1; then exec mpv --no-config --no-video --really-quiet --audio-display=no --volume=85 "$F"; fi
+command -v ffplay >/dev/null 2>&1 && exec ffplay -nodisp -autoexit -loglevel quiet "$F"
+exit 0

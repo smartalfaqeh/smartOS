@@ -2,9 +2,9 @@
 <openbox_menu>
   <menu id="root-menu" label="FaqehOS">
     <item label="Menu Mula"><action name="Execute" command="/opt/faqehos/bin/faqehos-start"/></item>
-    <item label="Fail"><action name="Execute" command="/opt/faqehos/shell/faqehos-window.py --view files"/></item>
+    <item label="Fail"><action name="Execute" command="/opt/faqehos/bin/faqehos-ui --view files --appid faqehos-files"/></item>
     <item label="Terminal"><action name="Execute" command="foot"/></item>
     <separator/>
-    <item label="Kuasa"><action name="Execute" command="/opt/faqehos/shell/faqehos-window.py --view power --appid faqehos-power"/></item>
+    <item label="Kuasa"><action name="Execute" command="/opt/faqehos/bin/faqehos-popup power"/></item>
   </menu>
 </openbox_menu>

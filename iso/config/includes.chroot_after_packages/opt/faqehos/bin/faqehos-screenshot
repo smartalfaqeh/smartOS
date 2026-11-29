@@ -1,0 +1,6 @@
+#!/bin/sh
+# Tangkapan skrin (Print = seluruh skrin, Shift+Print = kawasan). Disimpan di ~/Gambar/Tangkapan skrin dan disalin ke papan klip jika wl-copy ada.
+D="$HOME/Gambar/Tangkapan skrin"; mkdir -p "$D"; F="$D/faqeh-$(date +%Y%m%d-%H%M%S).png"
+if [ "$1" = "region" ]; then grim -g "$(slurp)" "$F" || exit 1; else grim "$F" || exit 1; fi
+command -v wl-copy >/dev/null 2>&1 && wl-copy < "$F"
+/opt/faqehos/bin/faqehos-sound shot >/dev/null 2>&1 &

@@ -47,9 +47,12 @@ ACCENTS = {  # nama: (utama, kedua, latar tajuk)
     "zamrud": ("#5ef0a4", "#14b86a", "#0b3a26"), "samudera": ("#6ab7ff", "#2f7de1", "#0c2b52"),
 }
 PREF_DEFAULTS = {"lang": "ms", "accent": "turquoise", "anim": "full", "icon_size": "medium", "wallpaper": "aurora",
-                 "intro": True, "clock24": True, "pay_enabled": False, "display_name": ""}
+                 "intro": True, "clock24": True, "pay_enabled": False, "display_name": "", "sounds": True,
+                 "taskbar_pos": "bottom", "taskbar_size": "medium", "tb_volume": True, "tb_network": True, "tb_battery": True, "tb_clock": True,
+                 "auto_timezone": False, "local_ai": True, "ai_guard": True, "local_model": ""}
 PREF_CHOICES = {"lang": ("ms", "en"), "accent": tuple(ACCENTS), "anim": ("full", "low", "off"),
-                "icon_size": ("small", "medium", "large"), "wallpaper": ("aurora", "midnight", "forest", "dusk")}
+                "icon_size": ("small", "medium", "large"), "wallpaper": ("aurora", "midnight", "forest", "dusk"),
+                "taskbar_pos": ("bottom", "top"), "taskbar_size": ("small", "medium", "large")}
 
 
 def prefs_get():
@@ -69,12 +72,43 @@ def prefs_set(patch):
             v = bool(v)
         if k == "display_name":
             v = str(v).strip()[:40]
+        if k == "local_model":
+            v = str(v).strip()[:120]
         p[k] = v
-    old = _read(CONF / "prefs.json", {}).get("accent")
+    before = _read(CONF / "prefs.json", {})
     _write_private(CONF / "prefs.json", p)
-    if p["accent"] != old:
+    if p["accent"] != before.get("accent"):
         apply_theme(p["accent"])
+    if any(p[k] != before.get(k, PREF_DEFAULTS[k]) for k in ("taskbar_pos", "taskbar_size", "tb_volume", "tb_network", "tb_battery", "tb_clock")):
+        apply_taskbar()
     return p
+
+
+TB_SIZE = {"small": 40, "medium": 48, "large": 58}
+TB_MODULES = {"tb_volume": "pulseaudio", "tb_network": "network", "tb_battery": "battery", "tb_clock": "clock"}
+
+
+def apply_taskbar(signal=True):
+    """Jana konfigurasi waybar mengikut pilihan pengguna (kedudukan, saiz, modul) dan muat semula bar tanpa memulakan semula sesi."""
+    p = prefs_get()
+    try:
+        cfg = json.loads((ROOT / "desktop/waybar.json").read_text())
+        cfg["position"] = p["taskbar_pos"]
+        cfg["height"] = TB_SIZE[p["taskbar_size"]]
+        hide = {m for k, m in TB_MODULES.items() if not p[k]}
+        cfg["modules-right"] = [m for m in cfg["modules-right"] if m not in hide]
+        (CONF / "waybar.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
+        if signal:
+            subprocess.run(["pkill", "-USR2", "waybar"], timeout=3, capture_output=True)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+
+
+def play_sound(name):
+    try:
+        subprocess.run(["/opt/faqehos/bin/faqehos-sound", name], timeout=5, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def apply_theme(accent, signal=True):

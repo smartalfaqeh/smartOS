@@ -16,7 +16,7 @@ for f in .bash_profile .hushlogin; do
   [ -e "$H/$f" ] || { cp "/etc/skel/$f" "$H/$f" 2>/dev/null || : > "$H/$f"; }
   chown "$U:$(id -gn "$U")" "$H/$f"
 done
-for g in audio video render input lpadmin netdev plugdev systemd-journal; do getent group "$g" >/dev/null && usermod -aG "$g" "$U"; done
+for g in audio video render input lpadmin netdev plugdev systemd-journal bluetooth; do getent group "$g" >/dev/null && usermod -aG "$g" "$U"; done
 L=$(. /etc/default/locale 2>/dev/null; echo "${LANG:-}")
 case "$L" in ms*) P=ms ;; *) P=en ;; esac
 mkdir -p "$H/.config/faqehos"; printf '{"lang":"%s"}\n' "$P" > "$H/.config/faqehos/prefs.json"

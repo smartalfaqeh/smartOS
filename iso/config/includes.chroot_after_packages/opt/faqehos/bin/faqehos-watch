@@ -4,8 +4,10 @@ WIN=/opt/faqehos/shell/faqehos-window.py
 UID_=$(id -u)
 css() { [ -f "$HOME/.config/faqehos/waybar.css" ] && echo "$HOME/.config/faqehos/waybar.css" || echo /opt/faqehos/desktop/waybar.css; }
 start_desktop() { setsid "$WIN" --view desktop --appid faqehos-desktop $1 > "$HOME/desktop.log" 2>&1 & }
-start_bar() { ( sleep "$1"; exec waybar -c /opt/faqehos/desktop/waybar.json -s "$(css)" ) > "$HOME/waybar.log" 2>&1 & }
+cfg() { [ -f "$HOME/.config/faqehos/waybar.json" ] && echo "$HOME/.config/faqehos/waybar.json" || echo /opt/faqehos/desktop/waybar.json; }
+start_bar() { ( sleep "$1"; exec waybar -c "$(cfg)" -s "$(css)" ) > "$HOME/waybar.log" 2>&1 & }
 start_desktop --intro
+( sleep 3; /opt/faqehos/bin/faqehos-sound startup ) > /dev/null 2>&1 &
 start_bar 5
 n=0
 while sleep 15; do

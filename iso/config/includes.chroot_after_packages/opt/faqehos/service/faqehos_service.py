@@ -8,7 +8,7 @@ import os, re, json, time, hmac, socket, hashlib, secrets, shutil, subprocess, t
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-import fileops, extras
+import fileops, extras, localai, guard, connect
 
 PORT = int(os.environ.get("FAQEHOS_PORT", 7878))
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +19,7 @@ CONF = HOME / ".config/faqehos"
 for d in (APPS, DRAFTS, APPDATA, CONF):
     d.mkdir(parents=True, exist_ok=True)
 extras.init(CONF, DATA, HOME, ROOT)
+localai.init(HOME)
 
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", CONF))
 TOKEN = secrets.token_urlsafe(24)
@@ -31,10 +32,25 @@ if not BTOKEN_FILE.exists():
 
 ALLOWED_PERMS = {"ai", "storage", "printer", "blender", "network"}
 ID_RE = re.compile(r"^[a-z0-9-]{3,60}$")
-MODELS = {"anthropic": "claude-sonnet-5-5", "openai": "gpt-4.1", "deepseek": "deepseek-chat", "ollama": "llama3.2", "kimi": "kimi-k2.6", "mock": "mock"}
+MODELS = {"anthropic": "claude-sonnet-5-5", "openai": "gpt-4.1", "deepseek": "deepseek-chat", "ollama": "llama3.2", "kimi": "kimi-k2.6", "qwen": "qwen2.5-coder-1.5b", "mock": "mock"}
 
 BROWSER = "/opt/faqehos/bin/faqehos-browser"
 WINDOW = "/opt/faqehos/shell/faqehos-window.py"
+APPS_DIR = Path(os.environ.get("FAQEHOS_APPS_DIR", "/opt/faqehos/apps"))
+CRAFTS = [  # id, nama, ikon, penerangan, kategori (keluaran rasmi ArtCraft, MIT atau Apache-2.0)
+    ("pdfcraft", "PdfCraft", "📕", "Membaca, menyusun, menggabung, memecah dan melindungi PDF.", "Pejabat"),
+    ("wordcraft", "WordCraft", "✍️", "Pemproses perkataan moden; buka dan simpan fail Word.", "Pejabat"),
+    ("gridcraft", "GridCraft", "🧮", "Hamparan dan data berprestasi tinggi.", "Pejabat"),
+    ("photocraft", "PhotoCraft", "🖼️", "Penyunting imej berlapis dengan topeng dan lapisan pelarasan.", "Kreatif"),
+    ("soundcraft", "SoundCraft", "🎚️", "Stesen kerja audio digital: rakam, sunting dan campur.", "Kreatif"),
+    ("craft-anything", "Craft Anything", "✨", "Kaji bagaimana laman web, app atau permainan berfungsi, kemudian bina versi anda dengan AI.", "Kreatif"),
+]
+CRAFT_IDS = {c[0] for c in CRAFTS}
+
+
+def craft_installed(cid):
+    return (APPS_DIR / cid / "bin" / cid).exists()
+
 # id: (nama, ikon, jenis, arahan atau nama paparan)
 SYSAPPS = {
     "chrome": ("Chrome", "🌐", "cmd", [BROWSER]),
@@ -54,11 +70,12 @@ SYSAPPS = {
     "store": ("Faqeh Store", "🛍️", "view", "store"),
     "myapps": ("My Faqeh App", "🧩", "view", "myapps"),
     "settings": ("Tetapan", "⚙️", "view", "settings"),
+    **{c[0]: (c[1], c[2], "cmd", [str(APPS_DIR / c[0] / "bin" / c[0])]) for c in CRAFTS},
     "taskmgr": ("Pengurus Tugas", "📈", "view", "taskmgr"),
     "hello": ("Faqeh Hello", "💬", "view", "hello"),
     "installer": ("Pasang FaqehOS", "💿", "special", "installer"),
 }
-VIEWS = {"files", "store", "myapps", "settings", "app", "start", "power", "taskmgr", "ctxmenu", "hello"}
+VIEWS = {"files", "store", "myapps", "settings", "app", "start", "power", "taskmgr", "ctxmenu", "hello", "quick"}
 ALLOWED_LIBS = {"three", "babylon", "theatre"}
 DEFAULT_PINS = ["sys:chrome", "sys:files", "sys:terminal", "sys:store", "sys:myapps", "sys:claude", "sys:settings"]
 POWER = {"poweroff": ["systemctl", "poweroff"], "reboot": ["systemctl", "reboot"], "logout": ["labwc", "--exit"]}
@@ -72,7 +89,7 @@ class ApiError(Exception):
 
 
 # ---------------------------------------------------------------- konfigurasi
-DEFAULT_CHAIN = ["anthropic", "openai", "kimi", "deepseek", "ollama"]  # tertib kualiti lalai (terbaik dahulu)
+DEFAULT_CHAIN = ["anthropic", "openai", "kimi", "deepseek", "ollama", "qwen"]  # tertib kualiti lalai (terbaik dahulu)
 
 
 def load_conf():
@@ -89,7 +106,7 @@ def load_conf():
     have = {e["provider"] for e in c["chain"]}
     for x in DEFAULT_CHAIN:  # penyedia baharu ditambah (dinyahaktifkan) pada konfigurasi lama
         if x not in have:
-            c["chain"].append({"provider": x, "model": "", "key": "", "enabled": False})
+            c["chain"].append({"provider": x, "model": "", "key": "", "enabled": x == "qwen"})  # Qwen tempatan: sandaran lalai
     c.setdefault("doctor_auto", False)
     return c
 
@@ -120,6 +137,14 @@ def _call_provider(e, messages, system, kind, max_tokens):
     model = e.get("model") or MODELS.get(prov, "")
     if prov == "mock":
         return mock_llm(messages, kind)
+    if prov == "qwen":
+        pr = extras.prefs_get()
+        if not pr.get("local_ai", True):
+            raise ApiError(400, "AI tempatan dimatikan dalam Tetapan")
+        try:
+            return localai.chat(messages, system, min(max_tokens, 3072), 0.2, pr.get("local_model") or None)
+        except fileops.FMError as e:
+            raise ApiError(502, str(e))
     if prov == "mockfail" and os.environ.get("FAQEHOS_TEST"):
         raise ApiError(502, "Penyedia AI membalas 429: quota exceeded", upstream=429)
     if prov == "anthropic":
@@ -140,22 +165,30 @@ def _call_provider(e, messages, system, kind, max_tokens):
     raise ApiError(400, "Penyedia tidak dikenali: " + str(prov))
 
 
-def llm(messages, system, kind="ask", max_tokens=8000):
-    """Cuba penyedia mengikut keutamaan. Jika kuota habis atau ralat, tukar ke penyedia seterusnya."""
+LAST = {"provider": ""}
+
+
+def llm(messages, system, kind="ask", max_tokens=8000, prefer_local=False):
+    """Cuba penyedia mengikut keutamaan. Jika kuota habis atau ralat, tukar ke penyedia seterusnya (Qwen tempatan ialah sandaran terakhir)."""
     c = load_conf()
     now, errors, tried = time.time(), [], 0
-    for e in c["chain"]:
+    chain = list(c["chain"])
+    if prefer_local or kind in ("guard", "spam", "triage"):  # tugas keselamatan: AI tempatan dahulu (peribadi dan percuma)
+        chain.sort(key=lambda e: e["provider"] != "qwen")
+    for e in chain:
         prov = e["provider"]
         if not e.get("enabled"):
             continue
-        if prov not in ("ollama", "mock", "mockfail") and not e.get("key"):
+        if prov not in ("ollama", "mock", "mockfail", "qwen") and not e.get("key"):
             continue
         if COOLDOWN.get(prov, 0) > now:
             errors.append(f"{prov}: rehat sehingga {time.strftime('%H:%M', time.localtime(COOLDOWN[prov]))}")
             continue
         tried += 1
         try:
-            return _call_provider(e, messages, system, kind, max_tokens)
+            out = _call_provider(e, messages, system, kind, max_tokens)
+            LAST["provider"] = prov
+            return out
         except ApiError as x:
             msg = str(x).lower()
             quota = x.upstream in (402, 429) or any(w in msg for w in ("quota", "credit", "insufficient", "rate limit", "billing"))
@@ -224,6 +257,14 @@ Peraturan:
 SYSTEM_BPY = ("Anda menjana skrip Python untuk Blender (modul bpy). Pulangkan HANYA satu blok ```python. "
               "Skrip mesti selamat: jangan padam fail, jangan akses rangkaian, jangan guna os/subprocess. "
               "Guna print() untuk melaporkan apa yang dibuat.")
+
+
+def ask_local(system, user):
+    """Penjaga hanya menggunakan AI TEMPATAN (data tidak keluar daripada peranti)."""
+    pr = extras.prefs_get()
+    if not pr.get("local_ai", True):
+        raise ApiError(400, "AI tempatan dimatikan")
+    return localai.chat([{"role": "user", "content": user}], system, 500, 0.0, pr.get("local_model") or None)
 
 
 def parse_gen(text):
@@ -461,7 +502,7 @@ def meta(key):
 
 def launcher():
     live = Path("/run/live").exists()
-    base = [meta("sys:" + k) for k in SYSAPPS if k != "installer" or live]
+    base = [meta("sys:" + k) for k in SYSAPPS if (k != "installer" or live) and (k not in CRAFT_IDS or craft_installed(k))]
     inst = fp_installed()
     store = [meta("store:" + c["id"]) for c in catalog() if c["id"] in inst]
     return {"apps": base + store, "myapps": [meta("app:" + a["id"]) for a in list_apps()]}
@@ -526,9 +567,29 @@ def pins_set(keys):
     return {"ok": True}
 
 
+def craft_info(c):
+    d = APPS_DIR / c[0]
+    ver = ""
+    try: ver = (d / "VERSION").read_text().strip()
+    except OSError: pass
+    return {"id": c[0], "name": c[1], "icon": c[2], "desc": c[3], "cat": c[4], "version": ver, "license": "MIT atau Apache-2.0", "builtin": True,
+            "installed": craft_installed(c[0]), "key": "sys:" + c[0]}
+
+
+def store_license(cid):
+    if cid not in CRAFT_IDS:
+        raise ApiError(404, "App tidak dikenali")
+    doc = APPS_DIR / cid / "share" / "doc" / cid
+    text = ""
+    for n in ("NOTICE", "ATTRIBUTION.md"):
+        try: text += (doc / n).read_text(errors="replace")[:2500] + "\n\n"
+        except OSError: pass
+    return {"id": cid, "license": "MIT atau Apache-2.0 (pilihan anda). Lesen penuh: " + str(doc), "text": text.strip() or "(fail lesen tidak dijumpai dalam imej ini)"}
+
+
 def store_catalog():
     inst = fp_installed()
-    return {"flatpak": shutil.which("flatpak") is not None,
+    return {"flatpak": shutil.which("flatpak") is not None, "builtin": [craft_info(c) for c in CRAFTS],
             "apps": [{**c, "installed": c["id"] in inst, "state": INSTALLS.get(c["id"], {}).get("state"),
                       "msg": INSTALLS.get(c["id"], {}).get("msg", "")} for c in catalog()]}
 
@@ -786,6 +847,47 @@ def dispatch(m, path, q, b):
     if r == ("GET", "claude", "status"): return extras.claude_status()
     if r == ("POST", "claude", "install"): return extras.claude_install(b.get("what"))
     if r == ("POST", "apps", "perms"): return set_perms(b.get("id"), b.get("granted", []))
+    if r == ("GET", "store", "license"): return store_license((q.get("id") or [""])[0])
+    if r == ("GET", "localai", "status"): return localai.status(extras.prefs_get().get("local_model") or None)
+    if r == ("POST", "localai", "start"): localai.start(extras.prefs_get().get("local_model") or None); return localai.status()
+    if r == ("POST", "localai", "stop"): localai.stop(); return localai.status()
+    if r == ("POST", "localai", "test"):
+        t0 = time.time(); a = localai.chat([{"role": "user", "content": "Balas dengan satu perkataan: OK"}], "Anda pembantu ringkas.", 16, 0.0, extras.prefs_get().get("local_model") or None)
+        return {"text": a.strip()[:80], "seconds": round(time.time() - t0, 1)}
+    if r == ("POST", "guard", "app"):
+        d = read_app(DRAFTS / check_id(b.get("draft_id")) if b.get("draft_id") else APPS / check_id(b.get("id")))
+        return guard.review_app(d["html"], ask_local) if extras.prefs_get().get("ai_guard", True) else {**scan_html(d["html"]), "ai_used": False}
+    if r == ("POST", "guard", "text"): return guard.classify_text(b.get("text"), ask_local)
+    if r == ("POST", "guard", "file"): return guard.analyze_file(b.get("path"), ask_local, FM.safe)
+    if r == ("GET", "time", "status"): return connect.time_status()
+    if r == ("GET", "time", "zones"): return {"zones": connect.time_zones()}
+    if r == ("POST", "time", "set"):
+        out = connect.time_set(b)
+        if "timezone" in b: extras.prefs_set({"auto_timezone": False}) if not b.get("keep_auto") else None
+        return out
+    if r == ("POST", "time", "autodetect"): return connect.time_autodetect()
+    if r == ("POST", "time", "auto"): extras.prefs_set({"auto_timezone": bool(b.get("on"))}); return {"on": bool(b.get("on")), "applied": connect.autotz_tick(bool(b.get("on")))}
+    if r == ("GET", "net", "radio"): return connect.radio_status()
+    if r == ("POST", "net", "radio"): return connect.radio_set(b.get("kind"), bool(b.get("on")))
+    if r == ("GET", "net", "hotspot"): return connect.hotspot_status()
+    if r == ("POST", "net", "hotspot"): return connect.hotspot_start(b.get("ssid"), b.get("password")) if b.get("on") else connect.hotspot_stop()
+    if r == ("GET", "net", "sim"): return connect.sim_status()
+    if r == ("POST", "net", "sim"): return connect.sim_connect(b.get("apn"), b.get("pin")) if b.get("on") else connect.sim_disconnect()
+    if r == ("GET", "bt", "status"): return connect.bt_status()
+    if r == ("POST", "bt", "power"): return connect.bt_power(bool(b.get("on")))
+    if r == ("POST", "bt", "scan"): return connect.bt_scan()
+    if r == ("POST", "bt", "action"): return connect.bt_action(b.get("mac"), b.get("action"))
+    if r == ("GET", "printer", "list"): return connect.pr_list()
+    if r == ("POST", "printer", "discover"): return connect.pr_discover()
+    if r == ("POST", "printer", "add"): return connect.pr_add(b.get("name"), b.get("uri"))
+    if r == ("POST", "printer", "remove"): return connect.pr_remove(b.get("name"))
+    if r == ("POST", "printer", "default"): return connect.pr_default(b.get("name"))
+    if r == ("POST", "printer", "test"): return connect.pr_test(b.get("name"))
+    if r == ("GET", "quick", ""): return connect.quick_status()
+    if r == ("POST", "quick", "set"): return connect.quick_set(b)
+    if r == ("POST", "sound", ""):
+        if b.get("name") not in ("startup", "shutdown", "shot"): raise ApiError(400, "Bunyi tidak sah")
+        spawn(["/opt/faqehos/bin/faqehos-sound", b["name"]]); return {"ok": True}
     if r == ("GET", "launcher", ""): return launcher()
     if r == ("GET", "desktop", ""): return {"pins": pins_get()}
     if r == ("POST", "desktop", ""): return pins_set(b.get("keys", []))
@@ -812,7 +914,8 @@ def dispatch(m, path, q, b):
         if m == "GET": return app_data(seg[1], (q.get("key") or [""])[0])
         return app_data(seg[1], b.get("key", ""), b.get("value"), write=True)
     if r == ("POST", "ai", "ask"):
-        return {"text": llm([{"role": "user", "content": str(b.get("prompt", ""))[:8000]}], SYSTEM_ASK)}
+        txt = llm([{"role": "user", "content": str(b.get("prompt", ""))[:8000]}], SYSTEM_ASK)
+        return {"text": txt, "provider": LAST["provider"]}
     if r == ("GET", "printers", ""): return {"printers": printers()}
     if r == ("POST", "print", ""): return print_text(b.get("printer"), b.get("text", ""))
     if r == ("POST", "launch", ""): return launch(b.get("name"))
@@ -821,6 +924,8 @@ def dispatch(m, path, q, b):
     if r == ("POST", "power", ""):
         if b.get("action") not in POWER:
             raise ApiError(400, "Tindakan tidak sah")
+        if b["action"] in ("poweroff", "reboot", "logout") and extras.prefs_get().get("sounds", True):
+            extras.play_sound("shutdown")   # bunyi tamat dimainkan dahulu (maks ~5 saat)
         subprocess.Popen(POWER[b["action"]])
         return {"ok": True}
     raise ApiError(404, "Laluan tidak dijumpai")
@@ -894,6 +999,15 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=_doctor_loop, daemon=True).start()
+    localai.start_reaper()
+
+    def _autotz_loop():
+        while True:
+            try: connect.autotz_tick(extras.prefs_get().get("auto_timezone", False))
+            except Exception: pass
+            time.sleep(6 * 3600)
+    threading.Thread(target=_autotz_loop, daemon=True).start()
+    extras.apply_taskbar(signal=False)
     extras.claude_workspace()
     extras.apply_theme(extras.prefs_get()["accent"], signal=False)
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)

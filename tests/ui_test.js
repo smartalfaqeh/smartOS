@@ -48,7 +48,9 @@ const noerr = (n, p) => t(n + ": tiada ralat JS", p.errors.length === 0 || (cons
   const inp = p.d.querySelector(".start input"); inp.value = "goo"; inp.dispatchEvent(new p.w.Event("input"));
   t("menu mula: tapis 'goo'", [...p.d.querySelectorAll(".arow span")].every(s => /google/i.test(s.textContent)) && p.d.querySelectorAll(".arow").length >= 3);
   p = await page("power"); t("kuasa: 4 butang", p.d.querySelectorAll(".pcard button").length === 4);
-  p = await page("ctxmenu"); t("menu bar tugas: Pengurus Tugas + Tetapan bar tugas", p.d.body.textContent.includes("Pengurus Tugas") && p.d.body.textContent.includes("Tetapan bar tugas"));
+  p = await page("ctxmenu"); t("menu bar tugas: Pengurus Tugas + Sesuaikan bar tugas", p.d.body.textContent.includes("Pengurus Tugas") && p.d.body.textContent.includes("Sesuaikan bar tugas"));
+  p = await page("quick"); noerr("tetapan pantas", p); t("tetapan pantas: jubin Wi-Fi/Bluetooth/SIM/Hotspot", p.d.querySelectorAll(".qt").length === 4 && p.d.body.textContent.includes("Tetapan pantas"));
+  p = await page("store"); t("store: seksyen Craft terbina dalam dengan lesen", p.d.body.textContent.includes("Terbina dalam") && p.d.body.textContent.includes("PdfCraft") && p.d.body.textContent.includes("WordCraft") && p.d.body.textContent.includes("Craft Anything"));
   p = await page("taskmgr"); noerr("pengurus tugas", p); t("pengurus tugas: proses disenaraikan", p.d.querySelectorAll("tbody tr").length >= 1 && p.d.querySelector(".meter"));
   p = await page("hello"); t("Faqeh Hello: ID dipaparkan", /FQ-/.test(p.d.body.textContent));
   p = await page("store"); noerr("store", p); t("store: kad katalog + Pasang", p.d.querySelectorAll(".store-grid .card").length >= 10 && [...p.d.querySelectorAll(".store-grid button")].some(b => b.textContent === "Pasang"));
@@ -67,7 +69,7 @@ const noerr = (n, p) => t(n + ": tiada ralat JS", p.errors.length === 0 || (cons
   // tetapan: semua halaman
   p = await page("settings"); noerr("tetapan", p);
   const nav = () => [...p.d.querySelectorAll(".snav button")];
-  t("tetapan: 11 halaman dalam sidebar", nav().length === 11);
+  t("tetapan: 12 halaman dalam sidebar", nav().length === 12);
   const results = {};
   for (const b of nav()) { b.click(); await sleep(900); results[b.dataset.id] = p.d.querySelector(".scontent").textContent; }
   t("tetapan: Sistem (peranti + paparan)", results.system.includes("Pemproses") && results.system.includes("Resolusi"));
@@ -75,15 +77,21 @@ const noerr = (n, p) => t(n + ": tiada ralat JS", p.errors.length === 0 || (cons
   nav().find(b => b.dataset.id === "personal").click(); await sleep(700);
   t("tetapan: 6 warna tema + latar + animasi", p.d.querySelectorAll(".sw").length === 6 && p.d.body.textContent.includes("Animasi"));
   p.d.querySelectorAll(".sw")[3].click(); await sleep(800);
+  t("personalisasi: bar tugas boleh disesuaikan + bunyi sistem", p.d.body.textContent.includes("Sesuaikan bar tugas") && p.d.body.textContent.includes("Bunyi sistem") && p.d.body.textContent.includes("Kedudukan"));
+  p.d.querySelectorAll(".seg button").forEach(b => { if (b.textContent === "Atas") b.click(); }); await sleep(900);
+  t("bar tugas: kedudukan Atas disimpan", (await A("/prefs")).prefs.taskbar_pos === "top"); await A("/prefs", {taskbar_pos: "bottom"});
   t("tema: warna aksen ditukar (CSS var + disimpan)", (await A("/prefs")).prefs.accent === "ros" && p.d.documentElement.style.getPropertyValue("--acc") === "#ff7ea8");
-  t("tetapan: Rangkaian (paparan tanpa NetworkManager tidak rosak)", results.network.length > 10);
+  t("tetapan: Rangkaian (Wi-Fi, hotspot, SIM; tanpa NetworkManager tidak rosak)", results.network.length > 10 && results.network.includes("Hotspot") && results.network.includes("SIM"));
+  t("tetapan: Bluetooth & Printer dipaparkan (mesej jelas tanpa alat)", results.devices.includes("Bluetooth") && results.devices.includes("Printer"));
+  t("tetapan: Masa (NTP, zon waktu automatik, bahasa)", results.time.includes("Zon waktu") && results.time.includes("Bahasa") && results.time.includes("Format 24 jam"));
   t("tetapan: Akaun (ID Faqeh)", /FQ-/.test(results.account));
   t("tetapan: Masa & Bahasa", results.time.includes("Bahasa") && results.time.includes("24 jam"));
   t("tetapan: Privasi & Keselamatan", results.privacy.includes("Tembok api") && results.privacy.includes("Imbasan virus"));
+  t("tetapan: AI tempatan Qwen + Penjaga", results.ai.includes("Qwen2.5-Coder") && results.ai.includes("Penjaga AI"));
   t("tetapan: AI (Kimi, Meshy, Claude, Doktor)", results.ai.includes("Kimi") && results.ai.includes("Meshy") && results.ai.includes("Claude Desktop") && results.ai.includes("Doktor FaqehOS"));
   t("tetapan: Bayaran dimatikan secara lalai", results.pay.includes("Aktifkan Bayaran") && !results.pay.includes("Publishable"));
   t("tetapan: Pelayan (akan datang) + nota lesen cPanel", results.server.includes("cPanel"));
-  t("tetapan: Kemas kini (versi)", results.update.includes("0.3.0"));
+  t("tetapan: Kemas kini (versi)", results.update.includes("0.4.0"));
   t("tetapan: Tentang (hak cipta + derma + lesen)", results.about.includes("Smart al-Faqeh Empire") && results.about.includes("Derma") && results.about.includes("Lesen"));
   // Bayaran: aktifkan
   await A("/prefs", {pay_enabled: true}); p = await page("settings", "&page=pay");
@@ -93,7 +101,7 @@ const noerr = (n, p) => t(n + ": tiada ralat JS", p.errors.length === 0 || (cons
   await A("/prefs", {lang: "en", pay_enabled: false}); p = await page("settings", "&page=time"); noerr("tetapan (English)", p);
   t("bahasa: tajuk dan kandungan bertukar ke English", p.d.body.textContent.includes("Time & Language") && p.d.body.textContent.includes("Display language") && p.d.querySelector("h2").textContent.includes("Time"));
   const leftovers = {};
-  for (const id of ["system", "personal", "network", "account", "time", "privacy", "ai", "pay", "server", "update", "about"]) {
+  for (const id of ["system", "personal", "network", "devices", "account", "time", "privacy", "ai", "pay", "server", "update", "about"]) {
     p.d.querySelector(`.snav button[data-id=${id}]`).click(); await sleep(900);
     const tw = p.d.createTreeWalker(p.d.querySelector(".scontent"), 4); let n;
     while ((n = tw.nextNode())) { const s = n.nodeValue.trim(); if (s.length > 3 && MALAY.test(s)) (leftovers[id] = leftovers[id] || []).push(s.slice(0, 90)); }

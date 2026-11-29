@@ -17,22 +17,28 @@ Edit `iso/config/includes.chroot_after_packages/opt/faqehos/service/branding.jso
 - `VERSION` (sebelah fail itu): naikkan nombor versi setiap keluaran, dan tag keluaran GitHub sebagai `v0.3.1` dsb.
 Lihat `docs/SETUP.md` untuk langkah penuh.
 
-## Apa yang ada
-- Boot: menu GRUB/BIOS disembunyikan → skrin Plymouth (logo FaqehOS, cahaya turquoise, kilauan emas) → intro 3D logo (animasi anda, luar talian, dilangkau jika WebGL tiada/perlahan) → desktop. Tiada skrin log masuk teks.
-- Desktop: pintasan boleh diseret (tetikus dan sentuh, tekan lama), klik kanan seperti Windows, ikon kecil/sederhana/besar, 4 latar.
-- Bar tugas: butang logo (menu mula), tetingkap berbilang (Alt+Tab), klik kanan butang logo/jam/bunyi = menu (Pengurus Tugas, Tetapan bar tugas).
-- Tetapan: Sistem, Personalisasi (6 warna), Rangkaian (Wi-Fi), Akaun (ID Faqeh), Masa & Bahasa (Melayu/English serta-merta), Privasi & Keselamatan, AI & API, Bayaran (Stripe), Pelayan (akan datang), Kemas kini, Tentang (hak cipta, lesen, derma).
-- Claude: Claude Desktop rasmi (beta, repositori apt Anthropic) dan Claude Code (pemasang rasmi) dipasang/dikemas kini automatik apabila ada internet dan ruang cakera. Ruang kerja `~/Claude/{input,arahan,about,md,bahan,output}` + `CLAUDE.md`.
-- AI: rantaian penyedia berkeutamaan (Anthropic, OpenAI, Kimi, DeepSeek, Ollama); tukar automatik bila kuota habis. Ruang kunci Meshy.
-- Pustaka 3D luar talian untuk app buatan AI: three, babylon, theatre. Blender + AI melalui jambatan.
-- Pemasang (eksperimen): Calamares berjenama FaqehOS, pilihan bahasa pada halaman Welcome. Tersedia dalam sesi live (Menu Mula → Pasang FaqehOS).
+## Apa yang ada (v0.4)
+- **Boot:** menu GRUB/BIOS disembunyikan → Plymouth (logo FaqehOS, cahaya turquoise, kilauan emas) → bunyi mula + intro 3D (dilangkau jika WebGL tiada/perlahan) → desktop.
+- **Bar tugas:** butang logo (Menu Mula), tetingkap berbilang, klik kanan butang logo/jam/bunyi/kosong = menu (Pengurus Tugas, **Sesuaikan bar tugas**: kedudukan atas/bawah, saiz, ikon), klik bunyi/rangkaian/bateri = **Tetapan pantas** (Wi-Fi, Bluetooth, SIM, Hotspot, bunyi, kecerahan).
+  Semua popup melalui `faqehos-ui` yang mencatat ke `~/ui.log` dan jatuh balik ke tetingkap biasa jika layer-shell gagal.
+- **Bunyi sistem:** bunyi mula dan matikan (boleh dimatikan dalam Tetapan → Personalisasi).
+- **AI tempatan (terbina dalam):** Qwen2.5-Coder-1.5B melalui llama.cpp. Digunakan automatik apabila API berbayar tiada atau kuota habis (sandaran terakhir dalam rantaian). Dimulakan apabila diperlukan, berhenti selepas 8 minit rehat, keutamaan rendah, semakan RAM.
+  **Penjaga AI**: semak app buatan AI, mesej spam/phishing dan skrip mencurigakan secara tempatan (heuristik + AI). Realistik: 1.5B sesuai untuk tugas ringkas, bukan setanding Claude/GPT.
+- **Enam aplikasi Craft terbina dalam** (PdfCraft, WordCraft, GridCraft, PhotoCraft, SoundCraft, Craft Anything; keluaran Linux rasmi ArtCraft, MIT atau Apache-2.0) dalam Faqeh Store dan Menu Mula. Dimuat turun semasa build oleh `tools/fetch-assets.py`.
+- **Sambungan:** Wi-Fi (imbas/sambung/lupa), mod pesawat, Hotspot (dikesan jika adaptor menyokong AP), data SIM (ModemManager, APN/PIN), Bluetooth (imbas/pasang/sambung), printer (cari USB/rangkaian, tambah tanpa pemacu, cetak ujian), masa/tarikh/NTP, zon waktu automatik (IP) atau manual.
+- Desktop, Tetapan gaya Windows (12 halaman), Faqeh Store, My Faqeh App, pengurus fail, Pengurus Tugas, Stripe, Claude Desktop/Code automatik, keselamatan berlapis: seperti v0.3.
+
+## Mesra pengguna Windows dan Android
+- Pintasan Windows: Win+Ruang (Mula), Win+E (Fail), Win+D (desktop), Win+I (Tetapan), Win+A (Tetapan pantas), Win+kiri/kanan (snap), Alt+Tab, Alt+F4, Ctrl+Shift+Esc (Pengurus Tugas), Print/Shift+Print (tangkapan skrin).
+- Gaya Android: Tetapan pantas dengan jubin dan peluncur, ikon desktop diseret dengan tekan lama, menu tekan lama, sasaran sentuh lebih besar, susun atur responsif.
+- Aplikasi Windows melalui Wine/Bottles/Lutris/Steam (Faqeh Store). Aplikasi Android (Waydroid) belum disertakan: kernel Debian lalai tidak menyertakan modul binder.
 
 ## Ujian
-`python3 tests/selftest.py` (96 ujian servis dan konfigurasi). `npm install jsdom && node tests/ui_test.js` (54 ujian UI termasuk seret-lepas, bahasa English, semua halaman Tetapan).
+`python3 tests/selftest.py` (122 ujian servis dan konfigurasi, termasuk AI tempatan melalui pelayan llama palsu). `npm install jsdom && node tests/ui_test.js` (62 ujian UI).
 
 ## Status jujur
 Diuji di sandbox: servis, semua paparan UI (jsdom), terjemahan, pengurus fail, rantaian AI, Stripe (validasi/penyembunyian kunci), sintaks semua konfigurasi dan skrip.
-BELUM diuji pada VM/perkakasan: labwc/waybar/gtk-layer-shell, tetingkap popup bersaiz tetap, intro 3D (WebGL) dalam WebKitGTK, boot senyap + retain-splash,
+BELUM diuji pada VM/perkakasan: labwc/waybar/gtk-layer-shell, **popup Menu Mula/Kuasa/klik kanan selepas pembaikan saiz**, bunyi, llama.cpp+Qwen sebenar (model 1.1 GB), aplikasi Craft (GPU/wgpu), Wi-Fi/hotspot/SIM/Bluetooth/printer sebenar, tetingkap popup bersaiz tetap, intro 3D (WebGL) dalam WebKitGTK, boot senyap + retain-splash,
 grub/syslinux disembunyikan, Calamares + firstboot, pemasangan Claude Desktop, Flatpak, ClamAV, panggilan API sebenar (AI, Stripe).
 Jangkakan beberapa pusingan pembaikan.
 
